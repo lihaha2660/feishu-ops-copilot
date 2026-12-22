@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import os
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from opscopilot.agents import DemoAgent, OpenAICompatibleAgent
+from opscopilot.agents import ClaudeCliAgent, DemoAgent, OpenAICompatibleAgent
+from opscopilot.models import to_iso
 from opscopilot.runtime import build_agent, load_dotenv, split_csv
 
 from tests.helpers import RUNTIME, make_world
@@ -70,6 +72,31 @@ class RuntimeConfigurationTests(unittest.TestCase):
                 self.assertEqual(agent.endpoint, "https://gateway.example.invalid/v1/chat/completions")
                 self.assertEqual(agent.model, "tool-model")
                 self.assertEqual(agent.max_tool_rounds, 3)
+            with patch.dict(os.environ, {}, clear=True):
+                claude = build_agent("claude", world)
+                self.assertIsInstance(claude, ClaudeCliAgent)
+                self.assertIn("claude", Path(claude.executable).name.lower())
+                self.assertIsNone(claude.model)
+                self.assertEqual(claude.timeout_seconds, 120.0)
+                self.assertEqual(claude.world_now, to_iso(world.now))
+                self.assertEqual(claude.world_db_dir, str(world.db_path.parent.parent))
+            with patch.dict(
+                os.environ,
+                {
+                    "OPSCOPILOT_CLAUDE_BIN": "C:/Tools/claude custom.cmd",
+                    "OPSCOPILOT_CLAUDE_MODEL": "claude-configured-model",
+                    "OPSCOPILOT_CLAUDE_TIMEOUT": "77.5",
+                },
+                clear=True,
+            ):
+                claude = build_agent("claude-code", world)
+                self.assertEqual(claude.executable, "C:/Tools/claude custom.cmd")
+                self.assertEqual(claude.model, "claude-configured-model")
+                self.assertEqual(claude.timeout_seconds, 77.5)
+            for bad_timeout in ("not-a-number", "0", "-5"):
+                with patch.dict(os.environ, {"OPSCOPILOT_CLAUDE_TIMEOUT": bad_timeout}, clear=True):
+                    with self.assertRaises(ValueError):
+                        build_agent("claude", world)
             with self.assertRaises(ValueError):
                 build_agent("unknown-backend", world)
         finally:
