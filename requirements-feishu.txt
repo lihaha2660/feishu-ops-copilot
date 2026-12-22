@@ -1,0 +1,3 @@
+# Optional dependency for the real Feishu long-connection adapter only.
+# The offline demo, core package and test suite use the Python standard library.
+lark-oapi>=1.7.3
