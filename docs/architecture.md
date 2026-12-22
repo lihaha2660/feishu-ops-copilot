@@ -34,8 +34,10 @@ flowchart TB
     end
     subgraph Brain["推理层"]
         DEMO["DemoAgent<br/>确定性剧本"]
+        CLAUDE["ClaudeCliAgent<br/>Headless stream-json"]
         LLM["OpenAICompatibleAgent<br/>工具调用循环"]
     end
+    MCP["mcp_server.py<br/>标准 MCP stdio JSON-RPC"]
     subgraph Tools["只读工具层"]
         REG["ToolRegistry + Redactor"]
         LOG["SearchLogsTool"]
@@ -59,8 +61,11 @@ flowchart TB
     SVC --> SES
     SVC --> AUD
     SVC --> DEMO
+    SVC --> CLAUDE
     SVC --> LLM
     DEMO --> REG
+    CLAUDE --> MCP
+    MCP --> REG
     LLM --> REG
     REG --> LOG
     REG --> SQLT
@@ -195,7 +200,21 @@ flowchart TB
 
 Web 客户端不直接把模型字符串当作 HTML：所有动态字段先经 `escapeHtml` / `richText`，卡片、轨迹与护栏均由结构化 JSON 构造，并受同源 CSP 约束。
 
-## 8. 在线代理
+## 8. 在线代理：Claude Code CLI + MCP 与 OpenAI 兼容网关
+
+### 8.1 ClaudeCliAgent 与 MCP Server
+
+`ClaudeCliAgent` 把 Claude Code CLI 作为外部推理运行时，通过 Headless `claude -p --output-format stream-json --verbose` 启动。它与其它后端最大的不同是：Claude 侧的工具调用经过**真实 MCP stdio**，而不是进程内回调。
+
+- **启动配置**：每个子进程的 `--mcp-config` 指向 `{opscopilot: {command: sys.executable, args: ["-m","opscopilot.mcp_server"], env: {PYTHONUTF8, OPSCOPILOT_WORLD_NOW, OPSCOPILOT_DB_DIR}}}`。时钟与父世界一致，SQLite 使用独立临时目录，退出后清理。
+- **最小工具面**：`--tools ""` 禁用全部内置工具；`--strict-mcp-config` 忽略其它 MCP；`--allowedTools` 仅列四个 `mcp__opscopilot__*`；`--permission-mode dontAsk`；`--setting-sources ""`；`--no-session-persistence`。从不使用跳过权限的 flag。
+- **问题输入**：当前问题、最近六条脱敏历史与上一轮关注服务经 stdin 交给 CLI；模型名、可执行文件、超时由环境配置，仓库无密钥。
+- **MCP Server**：`opscopilot/mcp_server.py` 是标准库实现的 JSON-RPC 2.0 NDJSON 服务，响应 `initialize` / `ping` / `tools/list` / `tools/call`，忽略通知。stdout 只写协议。`tools/call` 仍调用同一个 `ToolRegistry.execute`，所以工具输出脱敏、SQL 四层守卫与参数上限均保留；结果作为 `content:[{type:"text",text:ToolResult.model_content()}]` 与 `isError` 返回。
+- **事件解析**：`parse_claude_stream` 解析 `system` / `assistant.tool_use` / `user.tool_result` / `result`。工具名取 `mcp__opscopilot__` 后缀映射回注册表标题，入参再脱敏，工具 JSON 的 `summary` / `error` / `redactions` 还原成 `TraceStep`；缺失结果或 `is_error` 标为 error。单工具时延未在事件中提供，轨迹记 0 ms；总耗时由服务测量。
+- **结果与失败**：`result.result` 先脱敏再走与 OpenAI 后端相同的 JSON→`IncidentCard` / Markdown 降级解析，脱敏计数一并统计并由服务最终脱敏。非零退出、`is_error`、未登录、超时、找不到 CLI、空结果都转成不含 stderr / stdout 原始内容的 `AgentError`，最终是置信度 0 的降级卡。
+- **当前真实验收边界**：单元测试用假 CLI 事件流与真实 MCP 子进程；开发机真实 Claude Code 2.1.280 启动后 MCP `connected` 且工具列表为四个 `mcp__opscopilot__*`，但非交互 CLI 未登录，未完成真实模型出卡。另见 [claude-mcp.md](claude-mcp.md)。
+
+### 8.2 OpenAICompatibleAgent
 
 `OpenAICompatibleAgent` 使用 `urllib.request`，只向配置的 `base_url + /chat/completions` 发 POST：
 
@@ -227,6 +246,8 @@ Web 客户端不直接把模型字符串当作 HTML：所有动态字段先经 `
 | SQL 被拒绝 / 语法错误 | 转 `ToolInputError` | 只读守卫提示；原数据库不变 |
 | 离线问题不在剧本内 | 不冒充大模型 | 低置信度信息卡，说明可用路径 |
 | 在线模型不可达 / 配置缺失 | `AgentError` 或启动配置错误 | 配置错误退出码 2；运行中返回降级警告卡 |
+| Claude CLI 未登录 / 非零退出 / 超时 | MCP 进程可能已连通，但服务捕获为 `AgentError` | “调查代理暂时不可用”，证据中给出脱敏后的认证 / 超时 / 退出码提示 |
+| Claude 尝试调用未启用工具 | 内置工具已禁用，通常不会发生；若事件流出现异常工具，轨迹标 error 并脱敏结果 | 该步显示 error，不赋予任何写能力 |
 | 模型自由文本 / JSON 损坏 | Markdown 降级卡 | 原始结论截断、脱敏，并提示核对轨迹 |
 | 模型反复调用工具 | 轮数硬上限 | “调查轮次达到上限”，保留证据轨迹 |
 | HTTP 畸形请求 | 协议错误码 | 400 / 413 / 415，不返回堆栈 |
