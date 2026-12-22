@@ -518,7 +518,9 @@
       if (!response.ok) return;
       const data = await response.json();
       if (data.mode && data.mode !== "demo-playbook") {
-        els.headerMode.textContent = data.mode === "openai-compatible" ? "OpenAI 兼容模型 · 在线" : data.mode;
+        if (data.mode === "claude-cli") els.headerMode.textContent = "Claude Code CLI · MCP";
+        else if (data.mode === "openai-compatible") els.headerMode.textContent = "OpenAI 兼容模型 · 在线";
+        else els.headerMode.textContent = data.mode;
       }
     } catch (_) { /* offline shell still renders */ }
   }
