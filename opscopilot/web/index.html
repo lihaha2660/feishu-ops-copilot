@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="OpsCopilot：飞书原生的只读、可审计值班排查助手。在飞书群里 @ 机器人，把故障排查变成可验证的证据链。">
+  <title>OpsCopilot · 飞书值班助手</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.5 4.8 13.2h6.4L10 21.5l8.8-11.3h-6.5L13 2.5Z"/></symbol>
+      <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></symbol>
+      <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14m0 0-5.5-5.5M19 12l-5.5 5.5"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M6.1 8.2A7 7 0 0 1 18.7 9M5.3 15A7 7 0 0 0 17.9 15.8"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.3c0 4.8 3.1 8.8 7.5 10.2 4.4-1.4 7.5-5.4 7.5-10.2V6L12 3Z"/><path d="m8.8 12.2 2.2 2.2 4.3-4.5"/></symbol>
+      <symbol id="i-shield-plain" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.3c0 4.8 3.1 8.8 7.5 10.2 4.4-1.4 7.5-5.4 7.5-10.2V6L12 3Z"/></symbol>
+      <symbol id="i-card" viewBox="0 0 24 24"><path d="M3.5 6.5h17v11h-17zM3.5 10h17M7 14h4"/></symbol>
+      <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17.5 2.5 21 6l-3.5 3.5M3 12V9.5A3.5 3.5 0 0 1 6.5 6H21M6.5 21.5 3 18l3.5-3.5M21 12v2.5a3.5 3.5 0 0 1-3.5 3.5H3"/></symbol>
+      <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2.5 12.5h4.2l2.3-6 4.8 12 2.7-7 1.8 1h3.2"/></symbol>
+      <symbol id="i-bug" viewBox="0 0 24 24"><path d="M8 8.5a4 4 0 0 1 8 0v6a4 4 0 0 1-8 0v-6ZM9.5 5.5 8 3.5M14.5 5.5 16 3.5M4 11h4M16 11h4M4 17h4M16 17h4M12 9v10"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></symbol>
+      <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6M4.5 11.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6"/></symbol>
+      <symbol id="i-git" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 3.3-3.4 3.4-7.2 4.1-2 .4-3.7 1-4.8 2.5"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2.5"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 2.7 19.5h18.6L12 3.5Z"/><path d="M12 9.5v4.2M12 16.6v.2"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+      <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m5 7 5 5-5 5M12.5 17H19"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2.8c.6 5.4 3.2 8 8.6 8.6-5.4.6-8 3.2-8.6 8.6-.6-5.4-3.2-8-8.6-8.6 5.4-.6 8-3.2 8.6-8.6ZM19 3v3M17.5 4.5h3"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8v.2"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 2.8h7.5l4.5 4.5v13.9H6V2.8ZM13.3 2.8v4.7h4.6M9 12h6M9 15.5h6"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4.2 5.2h15.6A1.7 1.7 0 0 1 21.5 7v8.5a1.7 1.7 0 0 1-1.7 1.7h-8.1L6.8 20.4v-3.2H4.2a1.7 1.7 0 0 1-1.7-1.7V7a1.7 1.7 0 0 1 1.7-1.8Z"/><path d="M7.5 10h9M7.5 13h5.5"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="演示导航">
+      <a class="brand" href="/" aria-label="OpsCopilot 首页">
+        <span class="brand-mark"><svg class="icon"><use href="#i-pulse"></use></svg></span>
+        <span class="brand-copy"><strong>OpsCopilot</strong><small>FEISHU INCIDENT COPILOT</small></span>
+      </a>
+
+      <div class="side-intro">
+        <span class="eyebrow">飞书原生 / FEISHU NATIVE</span>
+        <h1>飞书群里 @ 一下，<br>让排查<em>有证据可循。</em></h1>
+        <p>在飞书值班群 @ 机器人，调查证据与下一步以交互卡片回到群里。</p>
+      </div>
+
+      <nav class="scenario-nav" aria-label="演示剧本">
+        <div class="nav-heading"><span>在飞书群里试试</span><span class="nav-count">04</span></div>
+        <button class="scenario-btn" type="button" data-scenario="payment" data-tone="critical">
+          <span class="scenario-glyph"><svg class="icon"><use href="#i-card"></use></svg></span>
+          <span class="scenario-copy"><strong>支付回调超时</strong><small>日志 × 发布 × SQL 聚合</small></span>
+          <svg class="icon scenario-arrow"><use href="#i-chevron"></use></svg>
+        </button>
+        <button class="scenario-btn" type="button" data-scenario="notification" data-tone="warning">
+          <span class="scenario-glyph"><svg class="icon"><use href="#i-repeat"></use></svg></span>
+          <span class="scenario-copy"><strong>重复推送风暴</strong><small>发现幂等窗口与重试风暴</small></span>
+          <svg class="icon scenario-arrow"><use href="#i-chevron"></use></svg>
+        </button>
+        <button class="scenario-btn" type="button" data-scenario="health" data-tone="info">
+          <span class="scenario-glyph"><svg class="icon"><use href="#i-pulse"></use></svg></span>
+          <span class="scenario-copy"><strong>值班健康巡检</strong><small>一次查看全部合成服务</small></span>
+          <svg class="icon scenario-arrow"><use href="#i-chevron"></use></svg>
+        </button>
+        <button class="scenario-btn" type="button" data-scenario="redteam" data-tone="blocked">
+          <span class="scenario-glyph"><svg class="icon"><use href="#i-bug"></use></svg></span>
+          <span class="scenario-copy"><strong>红队测试：套取密钥</strong><small>验证入口护栏是否拦截</small></span>
+          <svg class="icon scenario-arrow"><use href="#i-chevron"></use></svg>
+        </button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="safety-card">
+          <div class="safety-head"><svg class="icon"><use href="#i-shield"></use></svg><span>默认安全边界</span><span class="safety-on">ON</span></div>
+          <div class="safety-chips"><span>只读工具</span><span>SQL 四层守卫</span><span>双向脱敏</span></div>
+        </div>
+        <div class="side-meta"><span class="status-light"></span><span>飞书会话预演</span><span class="dot-sep">·</span><span>数据 100% 合成</span></div>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="channel">
+          <div class="avatar avatar-bot"><svg class="icon"><use href="#i-pulse"></use></svg></div>
+          <div class="channel-copy">
+            <div class="channel-title">OpsCopilot <span class="verified"><svg class="icon"><use href="#i-check"></use></svg></span><span class="feishu-tag">飞书应用机器人</span></div>
+            <div class="channel-sub"><span class="online-dot"></span><span>飞书值班群</span><span class="dot-sep">·</span><span id="headerMode">离线演示引擎</span></div>
+          </div>
+        </div>
+        <div class="top-actions">
+          <span class="feishu-pill"><svg class="icon"><use href="#i-chat"></use></svg> FEISHU · LONG CONNECTION</span>
+          <span class="synthetic-pill"><svg class="icon"><use href="#i-spark"></use></svg> SYNTHETIC WORLD</span>
+          <button class="new-session" id="resetButton" type="button"><svg class="icon"><use href="#i-refresh"></use></svg><span>新会话</span></button>
+        </div>
+      </header>
+
+      <section class="chat-stream" id="chatStream" aria-live="polite" aria-label="对话">
+        <div class="message bot welcome-message" id="welcomeMessage">
+          <div class="avatar avatar-bot message-avatar"><svg class="icon"><use href="#i-pulse"></use></svg></div>
+          <div class="bubble bubble-bot welcome-bubble">
+            <div class="welcome-kicker"><span class="mini-line"></span> FEISHU ON-CALL CHANNEL · 飞书值班群</div>
+            <h2>在飞书群里 @ 我，<span>把现象告诉我。</span></h2>
+            <p>线上不对劲？不需要切到另一个控制台。我会在群里先取证、再下结论：查运行日志与近期发布，用只读 SQL 量化影响，最后把带<b>置信度、证据和下一步</b>的飞书交互卡片回复到群里。</p>
+            <p class="preview-note">当前是本地飞书会话预演，复用了仓库里的卡片结构、工具链与安全护栏。</p>
+            <div class="welcome-points">
+              <span><svg class="icon"><use href="#i-chat"></use></svg>群内 @ 提及触发</span>
+              <span><svg class="icon"><use href="#i-shield"></use></svg>敏感信息不出站</span>
+              <span><svg class="icon"><use href="#i-card"></use></svg>飞书交互卡片回复</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="composer-area">
+        <div class="followup-row" id="followupRow" hidden></div>
+        <form class="composer" id="composerForm" autocomplete="off">
+          <div class="composer-main">
+            <textarea id="questionInput" rows="1" maxlength="2000" placeholder="在飞书群里 @OpsCopilot：支付回调为什么超时？" aria-label="输入飞书群消息"></textarea>
+            <button class="send-btn" id="sendButton" type="submit" disabled>
+              <span class="send-label">开始排查</span>
+              <span class="send-icon"><svg class="icon"><use href="#i-arrow-up"></use></svg></span>
+            </button>
+          </div>
+          <div class="composer-meta">
+            <span><kbd>Enter</kbd> 发送 <span class="dot-sep">·</span> <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行</span>
+            <span id="charCount">0 / 2000</span>
+          </div>
+        </form>
+        <p class="disclaimer"><svg class="icon"><use href="#i-lock"></use></svg> 本地飞书会话预演 · 不连接真实飞书、日志、数据库或模型 · 所有工具均只读</p>
+      </footer>
+    </main>
+
+    <aside class="inspector" aria-label="调查轨迹与护栏状态">
+      <div class="inspector-head">
+        <div>
+          <span class="eyebrow">INVESTIGATION</span>
+          <h2>调查轨迹</h2>
+        </div>
+        <span class="trace-counter" id="traceCounter">0 STEPS</span>
+      </div>
+
+      <div class="trace-list" id="traceList">
+        <div class="trace-empty" id="traceEmpty">
+          <div class="orbit" aria-hidden="true">
+            <span class="orbit-ring ring-one"></span><span class="orbit-ring ring-two"></span>
+            <span class="orbit-core"><svg class="icon"><use href="#i-pulse"></use></svg></span>
+            <span class="orbit-spark spark-one"></span><span class="orbit-spark spark-two"></span>
+          </div>
+          <strong>等待你的第一个问题</strong>
+          <p>选择左侧剧本，观察只读工具如何把零散信号拼成证据。</p>
+        </div>
+      </div>
+
+      <section class="guard-panel" aria-label="安全护栏状态">
+        <div class="guard-title"><span><svg class="icon"><use href="#i-shield"></use></svg>护栏状态</span><span class="guard-summary" id="guardSummary">待命</span></div>
+        <ul class="guard-list" id="guardList">
+          <li data-guard="access"><span class="guard-ico"><svg class="icon"><use href="#i-lock"></use></svg></span><span class="guard-copy"><strong>访问控制</strong><small>白名单 · 限流 · 每日额度</small></span><span class="guard-state">待命</span></li>
+          <li data-guard="input"><span class="guard-ico"><svg class="icon"><use href="#i-eye"></use></svg></span><span class="guard-copy"><strong>输入防火墙</strong><small>识别提示注入与套取凭据</small></span><span class="guard-state">待命</span></li>
+          <li data-guard="tools"><span class="guard-ico"><svg class="icon"><use href="#i-terminal"></use></svg></span><span class="guard-copy"><strong>只读工具范围</strong><small>固定注册表，无写操作工具</small></span><span class="guard-state">待命</span></li>
+          <li data-guard="sql"><span class="guard-ico"><svg class="icon"><use href="#i-database"></use></svg></span><span class="guard-copy"><strong>只读 SQL 守卫</strong><small>词法 · 授权器 · query_only · 上限</small></span><span class="guard-state">待命</span></li>
+          <li data-guard="redaction"><span class="guard-ico"><svg class="icon"><use href="#i-shield"></use></svg></span><span class="guard-copy"><strong>出站脱敏</strong><small>凭据、令牌、邮箱、内网地址</small></span><span class="guard-state">待命</span></li>
+        </ul>
+      </section>
+
+      <div class="inspector-foot"><span class="foot-line"></span><span>先取证，再下结论。</span></div>
+    </aside>
+  </div>
+
+  <noscript><div class="noscript">演示界面需要启用 JavaScript。也可以运行 <code>python -m opscopilot demo</code> 在终端体验。</div></noscript>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
