@@ -6,10 +6,11 @@
 
 ### 飞书群里 @ 一下，让故障排查有证据可循。
 
-**飞书原生** · 只读、可审计的值班排查机器人 · 公开作品集版 · 离线可交互预演
+**飞书原生** · 只读、可审计的值班排查机器人 · 可选 **Claude Code CLI + MCP** 推理 · 离线可交互预演
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![Feishu-native](https://img.shields.io/badge/Feishu-native-3370ff?style=flat-square)](docs/channels.md)
+[![Claude Code + MCP](https://img.shields.io/badge/Claude%20Code-CLI%20%2B%20MCP-d97706?style=flat-square)](docs/claude-mcp.md)
 [![Runtime dependencies](https://img.shields.io/badge/demo%20dependencies-zero-0f9d8a?style=flat-square)](pyproject.toml)
 [![Tests](https://github.com/lihaha2660/feishu-ops-copilot/actions/workflows/tests.yml/badge.svg)](https://github.com/lihaha2660/feishu-ops-copilot/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-38bdf8?style=flat-square)](LICENSE)
@@ -28,6 +29,7 @@
 它没有把生产代码直接脱敏搬运，而是保留最有价值的工程问题与飞书交互取舍，在完全合成的环境里重新实现：
 
 - **飞书是主角，不是外挂**：核心交付形态就是“群里 @ 机器人 → 只读调查 → 交互卡片回复”。仓库包含飞书长连接入口、事件解析、群 / 人双白名单和卡片渲染；Web 界面只是为了让你不用真实飞书凭证也能预演同一套体验。
+- **真实的 Claude Code CLI + MCP 后端**：可选启用 Headless `claude -p` 推理，通过真正的 JSON-RPC MCP stdio Server 暴露四个只读工具；Claude Code 的内置 Bash / Write / Read 等工具全部禁用，只允许 `mcp__opscopilot__*`。
 - **真实的多轮工具调用闭环**：健康快照 → 日志 → 发布 → SQL 聚合，四类证据交叉验证，不是把问题直接丢给模型自由发挥。
 - **可以亲眼验证的安全边界**：白名单、限流、入口防火墙、固定只读工具、四层 SQL 守卫、工具输出与最终回答双重脱敏。
 - **可离线、零密钥预演**：`python -m opscopilot web` 即可看到完整飞书会话预演；自动化测试只需要 Python 标准库。
@@ -35,7 +37,7 @@
 - **为真实故障设计的降级路径**：工具失败时拒绝猜测，模型不可用时返回安全降级卡片，结构化输出失败时退回 Markdown 卡片。
 
 > [!IMPORTANT]
-> 仓库内所有服务名、日志、发布记录、指标、数据库记录、账号与“伪凭据”都是运行时生成的合成数据。默认预演**不连接任何外部服务**；接入真实飞书群或在线模型需要自备应用凭证与端点，仓库不包含任何真实密钥。
+> 仓库内所有服务名、日志、发布记录、指标、数据库记录、账号与“伪凭据”都是运行时生成的合成数据。默认预演**不连接任何外部服务**；启用 Claude 或 OpenAI 后端会调用你配置的模型服务，接入真实飞书群需要自备应用凭证。仓库不包含任何真实密钥或 Claude 登录凭据。
 
 ## 为什么是飞书原生
 
@@ -97,7 +99,7 @@ flowchart LR
     W["本地飞书会话预演<br/>零凭证复现同一链路"] --> AC["AccessController<br/>白名单 · 限流 · 每日额度"]
     AC --> IG["InputGuard<br/>提示注入 / 套取凭据 / 批量导出"]
     IG --> CS["CopilotService<br/>编排 · 会话 · 审计"]
-    CS --> AG["Agent<br/>离线剧本 或 OpenAI 兼容工具调用"]
+    CS --> AG["Agent<br/>Demo 剧本 / Claude CLI + MCP / OpenAI 兼容"]
     AG -->|"受控工具调用"| TR["ToolRegistry<br/>固定注册表 · 结果统一脱敏"]
     TR --> LG["search_logs"]
     TR --> DB["query_readonly"]
@@ -132,6 +134,7 @@ flowchart LR
 | **准入** | `AccessPolicy` 要求会话与用户同时命中白名单；半配置直接拒绝；`SlidingWindowLimiter` + `DailyQuota` 限制滥用 | 未授权群 / 用户无法触发模型或工具；单点滥用不会拖垮额度 |
 | **入口** | `InputGuard` 归一化零宽字符后检测提示注入、系统提示词套取、凭据索取、批量导出 | 在调用模型之前拦住明显红队请求；它是快速第一层，不被当作安全证明 |
 | **工具最小权限** | `ToolRegistry` 仅注册 4 个只读工具；没有 shell、写库、改配置、发外部请求的“万能工具” | 即使模型被说服，也没有可调用的破坏性能力 |
+| **Claude Code 边界** | Headless 进程 `--tools ""` 禁用全部内置工具、`--strict-mcp-config` 仅加载本仓库 MCP、`--allowedTools` 只列四个 `mcp__opscopilot__*`、`--permission-mode dontAsk` | Claude 只能通过同一套受控只读工具取证，不能读本地文件或执行 Shell |
 | **只读 SQL 四层守卫** | ① 词法拒绝写关键字、注释、多语句、SQLite 内部表与 `pragma_*`；② SQLite authorizer 仅放行 SELECT/READ/白名单函数，真实表仅 `payments`、`notifications`；③ `mode=ro` + `PRAGMA query_only=ON`；④ 位置参数白名单、最多 50 行、进度处理器超时中止 | 把“只读”做成数据库连接、授权器与词法三层约束，而不是口头约定 |
 | **数据最小化** | `Redactor` 在工具出口与最终输出各运行一次：URL 内嵌账密、Authorization Bearer、JWT、常见 API Key、私钥块、键值凭据、邮箱、私网 IP | 模型通常只看得到 `[REDACTED:credential]`；伪凭据只存在于合成世界内部，不进入模型上下文、卡片或审计详情 |
 | **输出约束** | `IncidentCard` 字段归一化、置信度 0–100、证据/行动截断；卡片结构固定；模型端点只接受配置的地址 | 避免超长回答撑爆消息卡片，也避免模型输出直接变成可执行内容 |
@@ -143,39 +146,74 @@ flowchart LR
 
 > 脱敏与入口检测都是纵深防御的一层，不是“绝对安全”的承诺。真正的生产系统还应把真实凭据放在独立的 Secret 管理通道中，永远不让只读排查工具持有写权限或高敏原始数据。
 
-## 两种推理后端
+## 三种推理后端：离线预演、Claude Code + MCP、OpenAI 兼容网关
 
-| 后端 | 用途 | 是否需要密钥 / 网络 |
-|---|---|---|
-| `demo`（默认） | 内置确定性剧本，用来演示完整工具链、安全护栏、卡片和 Web 界面；也是可重复的测试基线 | 都不需要 |
-| `openai` / `openai-compatible` | 任意实现 `/chat/completions` Function Calling 的模型网关；标准库 `urllib` 发请求，无厂商 SDK | 需要自己的端点和密钥 |
+| 后端 | 推理引擎 | 工具如何执行 | 运行条件 |
+|---|---|---|---|
+| `demo`（默认） | **不是大模型**：内置确定性剧本，按关键词与会话上下文路由 | 进程内 `ToolRegistry` | 零依赖、零密钥、离线 |
+| `claude`（推荐的真实推理） | 本机已安装的 **Claude Code CLI** Headless：`claude -p --output-format stream-json` | Headless 进程自动拉起 **真正的 MCP stdio Server**，通过 JSON-RPC 调用四个只读工具 | 需要 `claude --version` 可用并已登录 / 配置模型；不向仓库写入 API Key |
+| `openai` / `openai-compatible` | 任意实现 `/chat/completions` Function Calling 的模型网关；标准库 `urllib` 直连 | 进程内 `ToolRegistry` | 需要端点、模型名与密钥 |
 
-内置演示引擎**不是大模型**：它按关键词与上一轮上下文路由到三个剧本，遇到未知问题会如实说明“离线演示未匹配”。这保证没有 API Key 的人也能一键体验，也让安全测试完全确定。
+内置 `demo` 保证任何人都能离线一键体验完整工具链、护栏、飞书卡片和 Web 预演；它不是 Claude，也不会把固定剧本伪装成大模型开放推理。真实的模型能力由 `claude`（首选）或 `openai` 后端提供，卡片与桌面演出仍是同一份 `IncidentCard`、同一套护栏。
 
-在线模式的工作方式：
+### Claude Code CLI + MCP 是怎么跑起来的
 
 ```mermaid
 sequenceDiagram
-    participant U as 用户
+    participant U as 飞书值班群 / 预演界面
     participant S as CopilotService
-    participant A as OpenAICompatibleAgent
+    participant A as ClaudeCliAgent
+    participant C as Claude Code CLI<br/>claude -p --output-format stream-json
+    participant M as opscopilot MCP Server<br/>stdio JSON-RPC 2.0
     participant T as ToolRegistry
-    participant M as 模型网关
     U->>S: 支付回调为什么超时？
+    S->>S: 白名单 / 限流 / 输入防火墙 / 输入脱敏 / 最终脱敏
     S->>A: 已脱敏问题 + 历史摘要
-    loop 最多 6 轮工具调用
-        A->>M: messages + 工具 JSON Schema
-        M-->>A: tool_calls
-        A->>T: 执行固定只读工具
-        T-->>A: 已脱敏 ToolResult
-    end
-    M-->>A: 最终 JSON 结论
-    A->>S: IncidentCard + 工具轨迹
-    S->>S: 最终脱敏、记录审计、保存会话
-    S-->>U: 卡片
+    A->>C: stdin 输入 prompt；仅启用 opscopilot MCP
+    C->>M: initialize → tools/list → tools/call
+    M->>T: 固定只读工具（SQL 四层守卫仍在）
+    T-->>M: 已脱敏 ToolResult
+    M-->>C: MCP content + isError
+    C-->>A: stream-json：tool_use / tool_result / result
+    A-->>S: IncidentCard + 从真实工具事件还原的调查轨迹
+    S-->>U: 飞书交互卡片 + 调查轨迹 + 护栏状态
 ```
 
-配置方式：复制 [.env.example](.env.example) 为 `.env`（已被忽略），或在终端设置环境变量。
+`opscopilot/mcp_server.py` **不是占位符或提示词模拟**，而是只用 Python 标准库实现的 MCP stdio 服务：
+
+- 实现 MCP 生命周期 `initialize` / `notifications/initialized` / `ping`、`tools/list`、`tools/call`，使用换行分隔的 JSON-RPC 2.0；stdout 只写协议帧，错误不会污染协议流。
+- 通过 `build_tools()` 暴露真实工具：`search_logs`、`query_readonly`、`recent_changes`、`get_service_health`，每个都带 MCP 工具描述、`inputSchema` 与 `readOnlyHint` 等 annotations。
+- 工具调用最终仍进入同一个 `ToolRegistry` 与 `ReadonlySqlTool`；因此 MCP 只是传输层，不会绕过四层只读 SQL 守卫或工具出口脱敏。
+
+`opscopilot/agents/claude_cli.py` 对 Claude Code 的调用采取保守边界：
+
+- `--tools ""` **禁用 Claude Code 的所有内置工具**（Bash、Read、Write、Edit、WebFetch 等）。
+- `--strict-mcp-config` 只加载临时传入的 `opscopilot` MCP Server，忽略其它 MCP 配置；`--setting-sources ""` 不加载用户 / 项目设置。
+- `--allowedTools` 仅包含 `mcp__opscopilot__search_logs`、`mcp__opscopilot__query_readonly`、`mcp__opscopilot__recent_changes`、`mcp__opscopilot__get_service_health`；`--permission-mode dontAsk`，不使用任何跳过权限的 flag。
+- `--no-session-persistence` 不把会话写入 Claude 本地存储；问题通过 **stdin** 传入，不放入命令行参数。
+- 子进程有超时（默认 120 秒，可配置），非零退出、未登录、超时、空结果都转成明确且脱敏的降级卡片，不泄露 stderr。
+- `stream-json` 中的 `tool_use` / `tool_result` 被解析为可见的右侧调查轨迹；最终自由文本先脱敏再解析成 `IncidentCard`，结构化失败时同样有 Markdown 降级。
+
+**启用方式**：先在本机正常安装并登录 Claude Code，然后从仓库根目录运行：
+
+```bash
+claude --version        # 本次实测环境：2.1.280 (Claude Code)
+
+python -m opscopilot ask "通知推送为什么重复？" --agent claude --json
+python -m opscopilot web --agent claude
+
+# 也可以在 .env 中设置 OPSCOPILOT_AGENT=claude，后续直接：
+python -m opscopilot web
+```
+
+可选环境变量：`OPSCOPILOT_CLAUDE_BIN`（可执行文件，默认 `claude`）、`OPSCOPILOT_CLAUDE_MODEL`（不设则用 Claude Code 自己的模型配置）、`OPSCOPILOT_CLAUDE_TIMEOUT`（秒，默认 120）。Claude Code 使用它自己的登录 / 环境认证，OpsCopilot 不读取或保存你的 Claude 凭据。
+
+> [!NOTE]
+> **真实验证状态**：自动测试完整模拟了 Claude Code 的 `stream-json` 协议，并用真实子进程测试了 MCP stdio 往返。开发机上的 Claude Code 2.1.280 实跑时，OpsCopilot MCP Server 已成功 `connected`，Claude 初始化工具列表里出现全部四个 `mcp__opscopilot__*` 工具；但本机非交互 CLI 当时返回 `Not logged in · Please run /login`，因此**没有完成由真实模型产出最终卡片的线上验收**。登录后即可用上面命令自行验证，未登录会得到明确的认证降级提示。更细的协议、威胁边界与排障见 **[docs/claude-mcp.md](docs/claude-mcp.md)**。
+
+### OpenAI 兼容网关（备选）
+
+适合已经有自建模型网关、希望把推理接到任意 OpenAI Function Calling 端点的场景。它不需要 Claude Code，但模型能力、工具调用质量取决于你的网关。
 
 ```bash
 # .env
@@ -190,7 +228,7 @@ python -m opscopilot ask "支付回调为什么超时？" --agent openai --json
 python -m opscopilot web --agent openai
 ```
 
-仓库不包含任何真实模型密钥；自动测试用假传输层验证了工具调用往返、非法参数、轮次上限、Markdown 降级与最终脱敏，没有对真实厂商账号做线上调用。
+自动测试用假传输层验证了通用工具调用往返、非法参数、轮次上限、Markdown 降级与最终脱敏；没有对真实厂商账号做线上调用。完整的配置模板见 [.env.example](.env.example)。
 
 ## 接入真实飞书：从群里 @ 到卡片回复
 
@@ -200,10 +238,8 @@ python -m opscopilot web --agent openai
 pip install -r requirements-feishu.txt   # 接入真实飞书所需的传输依赖：lark-oapi>=1.7.3
 
 # 示例为 bash；PowerShell 用 $env:NAME="value"
-export OPSCOPILOT_AGENT=openai
-export OPSCOPILOT_BASE_URL=https://your-tool-calling-gateway.example/v1
-export OPSCOPILOT_API_KEY=your-own-key
-export OPSCOPILOT_MODEL=your-tool-calling-model
+# 推荐：Claude Code CLI 已在本机登录（也可换成 openai 后端并设置上节环境变量）
+export OPSCOPILOT_AGENT=claude
 export FEISHU_APP_ID=cli_your_app_id
 export FEISHU_APP_SECRET=your_app_secret
 export FEISHU_ALLOWED_USER_IDS=ou_your_user
@@ -235,17 +271,20 @@ feishu-ops-copilot/
 │   ├── runtime.py          # 组装应用、加载 .env、模型后端选择
 │   ├── cli.py              # demo / ask / web / feishu 入口
 │   ├── server.py           # 仅标准库 HTTP 服务与同源 API
+│   ├── mcp_server.py       # 真正的 MCP stdio JSON-RPC 服务，暴露四个只读工具
 │   ├── channels/base.py    # ChannelAdapter 契约，飞书为参考实现，企微 / 钉钉可扩展
 │   ├── feishu_bot.py       # 飞书长连接、@ 提及解析、交互卡片回复
 │   ├── agents/
 │   │   ├── demo.py         # 三个确定性调查剧本 + 未知问题降级
+│   │   ├── claude_cli.py   # Claude Code CLI Headless + MCP，解析 stream-json 工具轨迹
 │   │   └── openai_compat.py# 通用工具调用循环 + JSON 归一化 + 降级
 │   ├── tools/              # 搜索日志、只读 SQL、发布记录、健康快照
 │   └── web/                # 无外部依赖的飞书会话预演界面（HTML/CSS/JS + SVG）
-├── tests/                  # unittest：69 个测试，覆盖核心路径与攻击面
+├── tests/                  # unittest：83 个测试，覆盖核心路径、攻击面、MCP 与 Claude CLI
 ├── docs/
 │   ├── architecture.md     # 架构、数据流、契约与失败模式
 │   ├── channels.md         # 飞书做深，企微 / 钉钉如何通过 ChannelAdapter 接入
+│   ├── claude-mcp.md       # Claude Code CLI + MCP 的协议、权限边界、验证状态与排障
 │   ├── engineering-notes.md# 从真实工程提炼的设计原则与复盘
 │   └── assets/             # 本地运行截图
 ├── .github/workflows/tests.yml
@@ -258,7 +297,7 @@ feishu-ops-copilot/
 
 ```bash
 python -m unittest discover -s tests -v
-# Ran 69 tests in ~1.1s
+# Ran 83 tests in ~1.2s
 # OK
 ```
 
@@ -268,10 +307,12 @@ python -m unittest discover -s tests -v
 - **SQL 守卫**：写操作、堆叠语句、注释、PRAGMA、attached database、系统表、未授权表；截断上限；攻击前后数据不变。
 - **脱敏**：伪凭据日志、JSON / 嵌套字典、私钥块、JWT、API Key、邮箱、私网 IP 与幂等性。
 - **业务链路**：三个剧本的数值、工具次序、证据字段、多轮追问、会话重置、工具失败与模型异常降级。
-- **在线代理**：模拟工具调用往返、最终 JSON 输出最终脱敏、非法参数、循环次数上限、Markdown 降级。
+- **MCP 协议**：initialize / tools/list / tools/call、红队 SQL 仍被拒、通知与畸形帧、真实 stdio 子进程往返。
+- **Claude Code 后端**：命令行只启用四个 `mcp__opscopilot__*`、禁用内置工具、Mock CLI 流式事件、工具失败步骤、真实子进程下的 prompt 历史、登录失败 / 超时 / 非零退出 / 自由文本降级与输出脱敏。
+- **OpenAI 兼容代理**：模拟工具调用往返、最终 JSON 输出最终脱敏、非法参数、循环次数上限、Markdown 降级。
 - **飞书与界面契约**：长连接事件文本解析、@ 提及剔除、`ChannelAdapter` 结构校验、交互卡片可序列化、本地预演 HTTP API / CSP / 静态资源与错误请求 fail-closed。
 
-GitHub Actions 在 Python 3.11 / 3.12 / 3.13 上运行同一套标准库测试。
+GitHub Actions 在 Python 3.11 / 3.12 / 3.13 上运行同一套标准库测试；测试不需要真实 Claude 账号或 API Key。
 
 ## 边界与说明
 
@@ -295,6 +336,6 @@ GitHub Actions 在 Python 3.11 / 3.12 / 3.13 上运行同一套标准库测试�
 
 ---
 
-<sub>**English abstract** — OpsCopilot is a **Feishu-native**, read-only and auditable on-call triage bot, published as an independently rewritten portfolio edition. Mention it in a Feishu on-call group with an alert question; it investigates through a deliberate multi-tool loop over logs, releases, health snapshots and read-only SQL, then replies to the original message with an evidence-backed interactive Feishu card. The Feishu long-connection adapter, mention parsing, fail-closed chat/user allowlists, quotas, input firewall, read-only tool registry, four-layer SQLite guard, recursive redaction and graceful degradation are implemented in code. `python -m opscopilot web` opens a zero-key, zero-dependency local rehearsal of the same Feishu conversation flow. WeCom and DingTalk are extension points through `ChannelAdapter`, documented but not claimed as implemented. All services, records, credentials and incidents in this repository are fictional and generated at runtime.</sub>
+<sub>**English abstract** — OpsCopilot is a **Feishu-native**, read-only and auditable on-call triage bot, published as an independently rewritten portfolio edition. Mention it in a Feishu on-call group with an alert question; it investigates through a deliberate multi-tool loop over logs, releases, health snapshots and read-only SQL, then replies to the original message with an evidence-backed interactive Feishu card. For real reasoning, an optional **Claude Code CLI backend** launches headless `claude -p --output-format stream-json` with every built-in tool disabled and only a real standard-library **MCP stdio server** (`mcp__opscopilot__*`) enabled. The same redacted read-only ToolRegistry and four-layer SQLite guard sit behind MCP; tool events become the visible investigation trace. An OpenAI-compatible function-calling backend is also available, while `python -m opscopilot web` opens a zero-key, zero-dependency offline rehearsal with a deterministic demo planner. Tests cover the MCP protocol and a mocked Claude CLI stream; real inference requires an installed, authenticated Claude Code CLI. WeCom and DingTalk are extension points through `ChannelAdapter`, documented but not claimed as implemented. All services, records, credentials and incidents in this repository are fictional and generated at runtime.</sub>
 
 <sub>Licensed under the [MIT License](LICENSE). Built as a personal engineering portfolio project.</sub>

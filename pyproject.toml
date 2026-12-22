@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "feishu-ops-copilot"
-version = "0.1.0"
-description = "A read-only, auditable incident-triage copilot for Feishu, with an offline multi-tool demo."
+version = "0.2.0"
+description = "A Feishu-native read-only incident-triage copilot with Claude Code CLI + MCP, OpenAI-compatible and offline backends."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "lihaha2660" }]
-keywords = ["feishu", "incident-response", "llm-agent", "tool-calling", "mcp", "read-only", "observability", "portfolio"]
+keywords = ["feishu", "incident-response", "claude-code", "mcp", "llm-agent", "tool-calling", "read-only", "observability", "portfolio"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "License :: OSI Approved :: MIT License",
@@ -29,6 +29,7 @@ feishu = ["lark-oapi>=1.7.3"]
 
 [project.scripts]
 opscopilot = "opscopilot.cli:main"
+opscopilot-mcp = "opscopilot.mcp_server:main"
 
 [tool.setuptools.packages.find]
 include = ["opscopilot*"]
