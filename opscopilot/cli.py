@@ -15,6 +15,8 @@ from .feishu_bot import FeishuBot
 from .runtime import build_runtime, load_dotenv, split_csv
 from .server import DEMO_SCENARIOS, create_server
 
+AGENT_CHOICES = ["demo", "claude", "openai"]
+
 
 def _configure_stdout() -> None:
     for stream in (sys.stdout, sys.stderr):
@@ -44,7 +46,7 @@ def _print_reply(reply: object, *, show_trace: bool = True) -> None:
 def _cmd_demo(args: argparse.Namespace) -> int:
     mode = args.agent or "demo"
     with build_runtime(agent_mode=mode, rate_limit=1000, daily_quota=1000) as runtime:
-        print("OpsCopilot 离线演示 · 全部数据均为运行时生成的合成数据")
+        print(f"OpsCopilot 演示 · agent={mode} · 全部数据均为运行时生成的合成数据")
         for index, scenario in enumerate(DEMO_SCENARIOS, 1):
             print("\n" + "=" * 72)
             print(f"[{index}/{len(DEMO_SCENARIOS)}] 提问：{scenario['prompt']}")
@@ -104,7 +106,7 @@ def _cmd_feishu(args: argparse.Namespace) -> int:
     admins = split_csv(os.getenv("FEISHU_ADMIN_USER_IDS"))
     if not chats or not users:
         raise ValueError("FEISHU_ALLOWED_CHAT_IDS 与 FEISHU_ALLOWED_USER_IDS 都不能为空（fail-closed）。")
-    mode = args.agent or os.getenv("OPSCOPILOT_AGENT", "openai")
+    mode = args.agent or os.getenv("OPSCOPILOT_AGENT", "claude")
     try:
         rate_limit = int(os.getenv("OPSCOPILOT_RATE_LIMIT", "12"))
         quota = int(os.getenv("OPSCOPILOT_DAILY_QUOTA", "100"))
@@ -132,12 +134,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command")
 
     demo = sub.add_parser("demo", help="在终端运行全部离线演示剧本")
-    demo.add_argument("--agent", choices=["demo", "openai"], help="默认 demo；openai 需配置模型环境变量")
+    demo.add_argument("--agent", choices=AGENT_CHOICES, help="默认 demo；claude 需已登录的 Claude Code CLI，openai 需模型环境变量")
     demo.set_defaults(func=_cmd_demo)
 
     ask = sub.add_parser("ask", help="向机器人提一个问题")
     ask.add_argument("question")
-    ask.add_argument("--agent", choices=["demo", "openai"], help="覆盖 OPSCOPILOT_AGENT")
+    ask.add_argument("--agent", choices=AGENT_CHOICES, help="覆盖 OPSCOPILOT_AGENT")
     ask.add_argument("--session", help="多轮会话 ID")
     ask.add_argument("--json", action="store_true", help="输出完整 JSON 响应")
     ask.add_argument("--no-trace", action="store_true", help="不打印工具轨迹")
@@ -146,12 +148,12 @@ def build_parser() -> argparse.ArgumentParser:
     web = sub.add_parser("web", help="启动本地交互式演示界面（默认 http://127.0.0.1:8765）")
     web.add_argument("--host", default="127.0.0.1")
     web.add_argument("--port", type=int, default=8765)
-    web.add_argument("--agent", choices=["demo", "openai"], help="覆盖 OPSCOPILOT_AGENT")
+    web.add_argument("--agent", choices=AGENT_CHOICES, help="覆盖 OPSCOPILOT_AGENT")
     web.add_argument("--open", action="store_true", help="启动后尝试打开默认浏览器")
     web.set_defaults(func=_cmd_web)
 
     feishu = sub.add_parser("feishu", help="通过飞书长连接接入（需要 lark-oapi 与真实应用凭证）")
-    feishu.add_argument("--agent", choices=["demo", "openai"], help="默认读取 OPSCOPILOT_AGENT，未设置则 openai")
+    feishu.add_argument("--agent", choices=AGENT_CHOICES, help="默认读取 OPSCOPILOT_AGENT，未设置则 claude")
     feishu.set_defaults(func=_cmd_feishu)
     return parser
 

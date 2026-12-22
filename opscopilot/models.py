@@ -143,6 +143,8 @@ class ToolResult:
         payload: dict[str, Any] = {"ok": self.ok, "summary": self.summary, "data": self.data}
         if not self.ok and self.error:
             payload["error"] = self.error
+        if self.redactions:
+            payload["redactions"] = self.redactions
         return json.dumps(
             payload,
             ensure_ascii=False,

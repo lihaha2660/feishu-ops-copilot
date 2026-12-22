@@ -8,9 +8,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
-from .agents import Agent, DemoAgent, OpenAICompatibleAgent
+from .agents import Agent, ClaudeCliAgent, DemoAgent, OpenAICompatibleAgent
 from .audit import AuditLog
 from .copilot import CopilotService
+from .models import to_iso
 from .policy import AccessController, AccessPolicy, DailyQuota, SlidingWindowLimiter
 from .sessions import SessionStore
 from .tools import RecentChangesTool, ReadonlySqlTool, SearchLogsTool, ServiceHealthTool, ToolRegistry
@@ -72,6 +73,23 @@ def build_agent(mode: str, world: SyntheticWorld) -> Agent:
     selected = (mode or "demo").strip().lower()
     if selected == "demo":
         return DemoAgent(world)
+    if selected in {"claude", "claude-cli", "claude-code"}:
+        executable = os.getenv("OPSCOPILOT_CLAUDE_BIN", "claude").strip() or "claude"
+        model = os.getenv("OPSCOPILOT_CLAUDE_MODEL", "").strip() or None
+        try:
+            timeout = float(os.getenv("OPSCOPILOT_CLAUDE_TIMEOUT", "120"))
+        except ValueError as exc:
+            raise ValueError("OPSCOPILOT_CLAUDE_TIMEOUT 必须是数字（秒）。") from exc
+        if timeout <= 0:
+            raise ValueError("OPSCOPILOT_CLAUDE_TIMEOUT 必须大于 0。")
+        db_root = Path(world.db_path).parent.parent if world.db_path is not None else None
+        return ClaudeCliAgent(
+            executable=executable,
+            model=model,
+            timeout_seconds=timeout,
+            world_now=to_iso(world.now),
+            world_db_dir=db_root,
+        )
     if selected in {"openai", "openai-compatible"}:
         base_url = os.getenv("OPSCOPILOT_BASE_URL", "").strip()
         api_key = os.getenv("OPSCOPILOT_API_KEY", "").strip()
@@ -91,7 +109,7 @@ def build_agent(mode: str, world: SyntheticWorld) -> Agent:
             timeout=timeout,
             max_tool_rounds=rounds,
         )
-    raise ValueError(f"未知代理模式：{mode!r}，可选 demo 或 openai。")
+    raise ValueError(f"未知代理模式：{mode!r}，可选 demo、claude 或 openai。")
 
 
 def build_runtime(
